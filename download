@@ -1,0 +1,155 @@
+from datetime import datetime
+
+from models.chamado import Chamado
+from repositories.chamado_repository import ChamadoRepository
+from repositories.usuario_repository import UsuarioRepository
+
+
+class ChamadoService:
+
+    PRIORIDADES = ["Baixa", "Média", "Alta"]
+
+    @staticmethod
+    def listar_chamados():
+        return ChamadoRepository.listar_todos()
+
+    @staticmethod
+    def cadastrar_chamado(dados):
+        titulo = dados.get("titulo")
+        descricao = dados.get("descricao")
+        prioridade = dados.get("prioridade")
+        tecnico = dados.get("tecnico")
+        usuario_id = dados.get("usuario_id")
+
+        if not titulo:
+            raise ValueError("Título é obrigatório.")
+
+        if len(titulo) < 5:
+            raise ValueError("Título deve possuir pelo menos 5 caracteres.")
+
+        if not descricao or len(descricao) < 10:
+            raise ValueError("Descrição deve possuir pelo menos 10 caracteres.")
+
+        if prioridade not in ChamadoService.PRIORIDADES:
+            raise ValueError(
+                "Prioridade deve assumir apenas: Baixa, Média ou Alta."
+            )
+
+        if not UsuarioRepository.buscar_por_id(usuario_id):
+            raise ValueError(
+                "O chamado deve estar vinculado a um usuário existente."
+            )
+
+        chamados_ativos = ChamadoRepository.contar_ativos_por_usuario(usuario_id)
+
+        if chamados_ativos >= 5:
+            raise ValueError(
+                "Um usuário não pode possuir mais de cinco chamados "
+                "que ainda não estejam encerrados."
+            )
+
+        chamado = Chamado(
+            titulo=titulo,
+            descricao=descricao,
+            prioridade=prioridade,
+            status="Aberto",
+            tecnico=tecnico,
+            data_abertura=datetime.now(),
+            usuario_id=usuario_id
+        )
+
+        return ChamadoRepository.criar(chamado)
+
+    @staticmethod
+    def atualizar_chamado(chamado_id, dados):
+        chamado = ChamadoRepository.buscar_por_id(chamado_id)
+
+        if not chamado:
+            raise LookupError("Chamado não encontrado.")
+
+        titulo = dados.get("titulo")
+        descricao = dados.get("descricao")
+        prioridade = dados.get("prioridade")
+
+        if not titulo:
+            raise ValueError("Título é obrigatório.")
+
+        if len(titulo) < 5:
+            raise ValueError("Título deve possuir pelo menos 5 caracteres.")
+
+        if not descricao or len(descricao) < 10:
+            raise ValueError("Descrição deve possuir pelo menos 10 caracteres.")
+
+        if prioridade not in ChamadoService.PRIORIDADES:
+            raise ValueError(
+                "Prioridade deve assumir apenas: Baixa, Média ou Alta."
+            )
+
+        chamado.titulo = titulo
+        chamado.descricao = descricao
+        chamado.prioridade = prioridade
+        chamado.tecnico = dados.get("tecnico")
+
+        ChamadoRepository.atualizar()
+        return chamado
+
+    @staticmethod
+    def excluir_chamado(chamado_id):
+        chamado = ChamadoRepository.buscar_por_id(chamado_id)
+
+        if not chamado:
+            raise LookupError("Chamado não encontrado.")
+
+        ChamadoRepository.deletar(chamado)
+
+    @staticmethod
+    def iniciar_atendimento(chamado_id):
+        chamado = ChamadoRepository.buscar_por_id(chamado_id)
+
+        if not chamado:
+            raise LookupError("Chamado não encontrado.")
+
+        if chamado.status != "Aberto":
+            raise ValueError(
+                "Somente chamados com status Aberto podem iniciar atendimento."
+            )
+
+        chamado.status = "Em atendimento"
+        ChamadoRepository.atualizar()
+        return chamado
+
+    @staticmethod
+    def encerrar_chamado(chamado_id):
+        chamado = ChamadoRepository.buscar_por_id(chamado_id)
+
+        if not chamado:
+            raise LookupError("Chamado não encontrado.")
+
+        if chamado.status != "Em atendimento":
+            raise ValueError(
+                "Somente chamados Em atendimento podem ser encerrados."
+            )
+
+        chamado.status = "Encerrado"
+        ChamadoRepository.atualizar()
+        return chamado
+
+    @staticmethod
+    def listar_abertos():
+        return ChamadoRepository.listar_abertos()
+
+    @staticmethod
+    def listar_prioridade_alta():
+        return ChamadoRepository.listar_prioridade_alta()
+
+    @staticmethod
+    def obter_estatisticas():
+        return {
+            "usuarios": UsuarioRepository.contar_total(),
+            "chamados": ChamadoRepository.contar_total(),
+            "abertos": ChamadoRepository.contar_por_status("Aberto"),
+            "em_atendimento": ChamadoRepository.contar_por_status(
+                "Em atendimento"
+            ),
+            "encerrados": ChamadoRepository.contar_por_status("Encerrado")
+        }
